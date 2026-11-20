@@ -107,6 +107,7 @@ starting at 1). Each becomes a model group in the router:
 | `BACKEND_<N>_HOST`            | no       | `host.docker.internal` (`mlx-vlm` for type `mlx`) |
 | `BACKEND_<N>_PORT`            | no       | `8000` (mtplx/omlx), `1234` (lmstudio), `8080` (mlx) |
 | `BACKEND_<N>_NAME`            | no       | `<type>-<port>`                          |
+| `BACKEND_<N>_MODEL`           | no       | `<NAME>` — the model id sent to the server per request. Leave as default for LM Studio; set the full Hugging Face repo id for a native mlx-vlm server (it rejects aliases). |
 | `BACKEND_<N>_API_KEY`         | no       | placeholder (set a real key if the server is started with auth) |
 
 Examples:
@@ -150,17 +151,21 @@ the `multillm` stack via `docker compose up`.
 >
 > ```bash
 > pip install "mlx-vlm[server]"
-> python -m mlx_vlm --model mlx-community/gemma-4-12B-it-qat-4bit --port 8080
+> python -m mlx_vlm server --model mlx-community/gemma-4-12B-it-qat-4bit --port 8080
 > ```
+> (Use the `server` subcommand; the model pre-loads in the background and the
+> server reports readiness at `/health`.)
 >
 > Then configure it as an `lmstudio`-type backend in `.env` (it serves the same
-> OpenAI-compatible `/v1` API):
+> OpenAI-compatible `/v1` API). Set `BACKEND_<N>_MODEL` to the full Hugging Face
+> repo id — the native server rejects a friendly alias like `gemma4-12b-mlx`:
 >
 > ```bash
 > BACKEND_4_TYPE=lmstudio
 > BACKEND_4_HOST=host.docker.internal
 > BACKEND_4_PORT=8080
 > BACKEND_4_NAME=gemma4-12b-mlx
+> BACKEND_4_MODEL=mlx-community/gemma-4-12B-it-qat-4bit
 > ```
 
 If you are on a platform where mlx-vlm can run in a container (e.g. Linux with

@@ -21,7 +21,11 @@ env_get() {
   _eg_line=$(grep -E "^[ \t]*$1=" "$ENV_FILE" | head -n 1) || true
   [ -z "$_eg_line" ] && return 0
   _eg_val=${_eg_line#*=}
-  _eg_val=$(printf '%s' "$_eg_val" | sed -E 's/[ \t]+#.*$//; s/\r$//; s/^[ \t]+//; s/[ \t]+$//')
+  # NOTE: use the portable [[:space:]] class, not [ \t]. On macOS BSD sed a
+  # backslash-t inside a bracket expression is mis-read as a literal 't', so
+  # 's/[ \t]+$//' silently strips a trailing 't' from any value (it only
+  # bites values that end in 't', e.g. a '...qat-4bit' model id).
+  _eg_val=$(printf '%s' "$_eg_val" | sed -E 's/[[:space:]]+#.*$//; s/\r$//; s/^[[:space:]]+//; s/[[:space:]]+$//')
   case "$_eg_val" in
     \"*\") _eg_val=${_eg_val#\"}; _eg_val=${_eg_val%\"} ;;
     \'*\') _eg_val=${_eg_val#\'}; _eg_val=${_eg_val%\'} ;;
@@ -67,6 +71,14 @@ while true; do
   NAME=$(env_get "BACKEND_${N}_NAME")
   [ -z "$NAME" ] && NAME="${TYPE}-${PORT}"
 
+  # Downstream model id sent to the server in each request. Defaults to $NAME
+  # (correct for LM Studio, which serves a model by that exact name). Set
+  # BACKEND_<N>_MODEL when the server requires a specific id — e.g. a NATIVE
+  # mlx-vlm server needs the full Hugging Face repo id
+  # (mlx-community/gemma-4-12B-it-qat-4bit), not a friendly alias.
+  MODEL=$(env_get "BACKEND_${N}_MODEL")
+  [ -z "$MODEL" ] && MODEL="$NAME"
+
   API_KEY=$(env_get "BACKEND_${N}_API_KEY")
   [ -z "$API_KEY" ] && API_KEY="placeholder"
 
@@ -74,7 +86,7 @@ while true; do
   # Backend $N: $TYPE ($NAME) — $HOST:$PORT
   - model_name: $NAME
     litellm_params:
-      model: openai/$NAME
+      model: openai/$MODEL
       api_base: http://$HOST:$PORT/v1
       api_key: $API_KEY
 
