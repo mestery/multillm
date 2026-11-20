@@ -29,6 +29,7 @@ services:
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_LOG: info
+      LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"
     volumes:
       - ./llm-router/config/config.yaml:/app/config.yaml
     extra_hosts:
