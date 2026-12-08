@@ -36,30 +36,29 @@ rendered from your `.env` on every start via `scripts/render-config.sh`.
         |
    browsers / users
 
-        mlx-vlm :8080  (Docker container, linux/arm64, Metal/NPU)
+        mlx-vlm :8080  (native host process, Apple Silicon Metal/NPU)
         ^ OpenAI-compatible /v1
         |
-   LiteLLM reaches it via service name mlx-vlm:8080
+   LiteLLM reaches it at host.docker.internal:8080
 
-    NOTE: mlx-vlm cannot actually run inside a Linux container on Docker
-    Desktop for macOS — it requires the macOS Metal framework. The container
-    service is defined for future compatibility; see [mlx-vlm backend](#mlxvlm-backend)
-    below for the native alternative.
+    NOTE: mlx-vlm is NOT a container in this stack. Apple's mlx framework
+    needs the macOS Metal framework, which Linux containers on Docker
+    Desktop for macOS do not have. Start it on the host yourself; see
+    [mlx-vlm backend](#mlxvlm-backend) below.
 ```
 
 ## Prerequisites
 
 - Docker + Docker Compose (v2 plugin) on the host.
-- At least one backend — either running natively on the host or as a
-  containerized mlx-vlm server:
+- At least one backend, running natively on the host:
   - **MTPLX**: `mtplx serve --port 8000` (base URL `http://<host>:8000/v1`)
   - **LM Studio**: Developer tab → *Start Server* (default port `1234`, base URL `http://<host>:1234/v1`)
   - **oMLX**: `omlx serve --model-dir ~/models` (default port `8000`, no API key unless started with `--api-key`)
-  - **mlx**: mlx-vlm container (see [mlx-vlm backend](#mlxvlm-backend) below)
+  - **mlx**: an [mlx-vlm](https://github.com/ml-explore/mlx-vlm) server started
+    natively on the host (see the [mlx-vlm backend](#mlxvlm-backend) section)
 - Port 9001, 3000, and 8080 free on the host (defaults used below).
-- Apple Silicon (M1/M2/M3/…) recommended — the mlx-vlm container targets
-  `platform: linux/arm64`. See the [mlx-vlm backend](#mlxvlm-backend) section
-  for an important limitation on running it inside Docker.
+- Apple Silicon (M1/M2/M3/…) recommended for the mlx backend — it needs the
+  Metal framework, which only the native host process can use.
 
 ## Quickstart
 
@@ -111,7 +110,7 @@ starting at 1). Each becomes a model group in the router:
 | Variable                      | Required | Default                                  |
 | ----------------------------- | -------- | ---------------------------------------- |
 | `BACKEND_<N>_TYPE`            | yes      | — (`mtplx` \| `lmstudio` \| `omlx` \| `mlx`) |
-| `BACKEND_<N>_HOST`            | no       | `host.docker.internal` (`mlx-vlm` for type `mlx`) |
+| `BACKEND_<N>_HOST`            | no       | `host.docker.internal` |
 | `BACKEND_<N>_PORT`            | no       | `8000` (mtplx/omlx), `1234` (lmstudio), `8080` (mlx) |
 | `BACKEND_<N>_NAME`            | no       | `<type>-<port>`                          |
 | `BACKEND_<N>_MODEL`           | no       | `<NAME>` — the model id sent to the server per request. Leave as default for LM Studio; set the full Hugging Face repo id for a native mlx-vlm server (it rejects aliases). |
@@ -135,80 +134,39 @@ BACKEND_2_NAME=mtplx-fast
 
 ### mlx-vlm backend
 
-> ⚠️ **Important limitation — mlx-vlm cannot run inside Docker on macOS.**
-> Apple's [mlx](https://github.com/ml-explore/mlx) framework requires the
-> macOS Metal framework (`libmlx.so`), which is not available inside Linux
-> containers. Docker Desktop for macOS does **not** support GPU passthrough
-> to Linux containers, so `import mlx` fails with
-> `ImportError: libmlx.so: cannot open shared object file`.
->
-> The `mlx-vlm` service is still defined in `docker-compose.yml` (so the stack
-> validates and the rest of the services start cleanly), but the container
-> **will exit immediately** on startup. For now, run mlx-vlm natively on the
-> host and configure it as an `lmstudio`-type backend (see below).
+The `mlx` type points LiteLLM at an
+[mlx-vlm](https://github.com/ml-explore/mlx-vlm) server. That server must run
+**natively on the host**, not in a container: Apple's
+[mlx](https://github.com/ml-explore/mlx) framework needs the macOS Metal
+framework, and Docker Desktop for macOS does not pass a GPU through to Linux
+containers, so `import mlx` fails there with
+`ImportError: libmlx.so: cannot open shared object file`.
 
-The `mlx` type configures LiteLLM to reach an
-[mlx-vlm](https://github.com/ml-explore/mlx-vlm) server running in a Docker
-container. The container is built from `Dockerfile.mlx-vlm`
-(`python:3.12-slim` on `linux/arm64`) and is started automatically as part of
-the `multillm` stack via `docker compose up`.
-
-> **Native alternative (recommended):** Since the containerised mlx-vlm service
-> cannot start on Docker Desktop for macOS, run the server natively instead:
->
-> ```bash
-> pip install "mlx-vlm[server]"
-> python -m mlx_vlm server --model mlx-community/gemma-4-12B-it-qat-4bit --port 8080
-> ```
-> (Use the `server` subcommand; the model pre-loads in the background and the
-> server reports readiness at `/health`.)
->
-> Then configure it as an `lmstudio`-type backend in `.env` (it serves the same
-> OpenAI-compatible `/v1` API). Set `BACKEND_<N>_MODEL` to the full Hugging Face
-> repo id — the native server rejects a friendly alias like `gemma4-12b-mlx`:
->
-> ```bash
-> BACKEND_4_TYPE=lmstudio
-> BACKEND_4_HOST=host.docker.internal
-> BACKEND_4_PORT=8080
-> BACKEND_4_NAME=gemma4-12b-mlx
-> BACKEND_4_MODEL=mlx-community/gemma-4-12B-it-qat-4bit
-> ```
-
-If you are on a platform where mlx-vlm can run in a container (e.g. Linux with
-a compatible GPU stack), the containerised service is configured as follows:
-
-1. **Ensure the model is in the Hugging Face cache** on the host:
-
-   ```
-   ~/.cache/huggingface/hub/models--mlx-community--gemma-4-12B-it-qat-4bit
-   ```
-
-   The cache is mounted read-only into the container.
-
-2. **Configure the model** (optional) in `.env`:
+1. **Start the server on the host**:
 
    ```bash
-   MLXVLM_MODEL=mlx-community/gemma-4-12B-it-qat-4bit   # default
-   MLXVLM_HOST_PORT=8080                                  # host port, default 8080
+   pip install "mlx-vlm[server]"
+   python -m mlx_vlm server --model mlx-community/gemma-4-12B-it-qat-4bit --port 8080
    ```
 
-3. **Enable the backend** in `.env`:
+   The model pre-loads in the background; the server reports readiness at
+   `/health`. It serves an OpenAI-compatible `/v1` API on port 8080.
+
+2. **Register it as a backend** in `.env`. Set `BACKEND_<N>_MODEL` to the full
+   Hugging Face repo id — the native server rejects a friendly alias like
+   `gemma4-12b-mlx`:
 
    ```bash
    BACKEND_4_TYPE=mlx
    BACKEND_4_NAME=gemma4-12b-mlx
+   BACKEND_4_MODEL=mlx-community/gemma-4-12B-it-qat-4bit
    ```
 
-4. **Start the stack**:
+   `BACKEND_<N>_HOST` defaults to `host.docker.internal`, which is how the
+   router container reaches a server on the host.
 
-   ```bash
-   docker compose up -d
-   ```
-
-   The `mlx-vlm` service starts automatically, pulls the model from the HF
-   cache, and serves the OpenAI-compatible `/v1` API on container port 8080.
-   LiteLLM reaches it at `http://mlx-vlm:8080/v1` via the Docker service name.
+3. **Start the stack** — `docker compose up -d` renders the router config from
+   `.env` and the new model group appears.
 
 ```bash
 set -a; . ./.env; set +a
@@ -239,19 +197,14 @@ is re-rendered on every `docker compose up`, overwriting runtime edits.
 
 ## Notes
 
-- Backends (MTPLX, LM Studio, oMLX) run **natively** on the host (LM Studio is
-  a GUI app, and MTPLX/oMLX are optimized for Apple Silicon), so containers
-  reach them via `host.docker.internal`.
-- The `mlx` (mlx-vlm) backend is defined as a Docker container (`platform: linux/arm64`)
-  in `docker-compose.yml`, but it **cannot start** on Docker Desktop for macOS
-  because mlx requires the macOS Metal framework, which is unavailable inside
-  Linux containers. The container exits immediately; the rest of the stack is
-  unaffected. See [mlx-vlm backend](#mlxvlm-backend) for the native alternative.
-- Apple Silicon: Metal/NPU acceleration works only when mlx-vlm runs natively
-  on the host, not inside a Docker container.
+- Every backend — MTPLX, LM Studio, oMLX and mlx-vlm alike — runs
+  **natively** on the host, so containers reach them via
+  `host.docker.internal`. LM Studio is a GUI app; MTPLX/oMLX are optimized for
+  Apple Silicon; mlx-vlm needs the macOS Metal framework, which Linux
+  containers on Docker Desktop for macOS cannot access.
 - State: Open WebUI data lives in the `open-webui-data` named volume;
   LiteLLM config is bind-mounted from `./llm-router/config/config.yaml`
-    (generated).
+  (generated).
 - To stop: `docker compose down` (add `-v` only if you want to erase
   Open WebUI data).
 

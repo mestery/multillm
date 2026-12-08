@@ -54,10 +54,11 @@ while true; do
 
   HOST=$(env_get "BACKEND_${N}_HOST")
   if [ -z "$HOST" ]; then
-    case "$TYPE" in
-      mlx)        HOST="mlx-vlm" ;;
-      *)          HOST="host.docker.internal" ;;
-    esac
+    # Every backend is reached over host.docker.internal: mlx-vlm runs natively
+    # on the host (it needs the macOS Metal framework, which Linux containers
+    # on Docker Desktop for macOS do not have), so there is no compose service
+    # name to resolve.
+    HOST="host.docker.internal"
   fi
 
   PORT=$(env_get "BACKEND_${N}_PORT")
