@@ -36,6 +36,38 @@ print" into a **real, downloadable `.pdf`** — no new containers, no `pip`.
    `Make a 3rd grade fractions quiz, 10 questions.` A file appears; she clicks
    it to download and prints.
 
+## Required Open WebUI model settings
+
+Two settings decide whether this skill works at all. Both live in the
+Open WebUI DB, not in this repo, so check them after a restore or a rebuild:
+
+1. **Admin Panel → Settings → Model Params → Function Calling** must *not*
+   be `legacy`. With `legacy`, `use_builtin_tools` is false, which disables
+   the builtin tool set — including the code interpreter as a real tool —
+   and forces the fragile "emit `<code_interpreter>` XML tags" path.
+   Leave it unset (the default) or set it to native.
+
+   If it is stuck on `legacy`, the value is the `models.default_params`
+   row in `webui.db`:
+
+   ```sh
+   docker exec open-webui python3 -c "
+   import sqlite3; c=sqlite3.connect('/app/backend/data/webui.db')
+   print(c.execute(\"select value from config where key='models.default_params'\").fetchone())"
+   ```
+
+   It should print `{}`, not `{"function_calling":"legacy"}`.
+
+2. **Select the skill in the chat** (or mention it). A selected skill is
+   inlined into the system prompt; an unselected one is only listed in a
+   manifest and the model has to call `view_skill` to read it. Inlining
+   matters here: `gemma4-12b-mlx` copies the embedded `make_pdf` source
+   cleanly when it arrives in the system prompt, but re-escapes the quotes
+   when it copies it back out of a `view_skill` tool result, which produces
+   a `SyntaxError`. If the PDF code fails with `unexpected character after
+   line continuation character`, that is what happened — re-select the
+   skill and retry.
+
 ## Notes / tradeoffs
 - **Why a PDF and not just text?** LLMs emit text; a PDF is a byte‑exact binary,
   so we generate it with code. The default Pyodide engine can't `pip install`,
