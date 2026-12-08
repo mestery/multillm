@@ -38,16 +38,18 @@ unreliable:
    - Content: paste the full `tool.py`.
    - Save.
 2. **Create the skill.** **Skills** → **Create**:
-   - Name: `Homework PDF Generator`
-   - Description: `Turn a topic + grade into a printable PDF quiz, flashcards, or test.`
+   - ID: `homework-pdf`
+   - Name: `Homework Worksheet PDF`
    - Content: paste the full `SKILL.md`.
    - Save.
-3. **Grant both to your wife.** By default only the creator can use a skill or
-   tool; set access to her account (or a shared group) on each.
-4. **Use it.** She opens a chat with `gemma4-12b-mlx`, selects **both** the
-   `Homework PDF Generator` skill and the `Homework PDF` tool, and types e.g.
+3. **Grant both to everyone.** By default only the creator can use a skill or
+   tool. On each one, set access to `*` (everyone) so either account can use
+   it — the tool ends up under whichever account created it, which is easy to
+   lose track of.
+4. **Use it.** Open a chat with `gemma4-12b-mlx`, select **both** the
+   `Homework Worksheet PDF` skill and the `Homework PDF` tool, and type e.g.
    `Make a 3rd grade fractions quiz, 10 questions.` The PDF is attached to the
-   reply; she taps it to open and print.
+   reply; tap it to open and print.
 
 ## Required Open WebUI model settings
 
@@ -76,6 +78,11 @@ Open WebUI DB, not in this repo, so check them after a restore or a rebuild:
    not selected is simply not offered to the model, and it will improvise.
 
 ## Notes / tradeoffs
+- **Native tools only run on the streaming path.** `middleware.py` executes
+  tool calls only while streaming a response. A non-streaming
+  `/api/chat/completions` call returns the `tool_calls` to you unexecuted, so
+  if you script against this API, set `"stream": true` or the PDF will never
+  be produced. The web UI always streams, so this only bites custom clients.
 - **Why a tool instead of the code interpreter?** The other engine, Jupyter,
   runs server‑side too, but it only returns `stdout`/`stderr`/`result` and only
   auto‑attaches `image/png` output. A PDF written inside a Jupyter kernel is
