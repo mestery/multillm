@@ -1,40 +1,53 @@
 # Homework PDF skill (for printing kids' quizzes/flashcards/tests)
 
-This folder holds a **Skill** that turns "make a 4th‑grade fractions quiz I can
-print" into a **real, downloadable `.pdf`** — no new containers, no `pip`.
+This folder holds a **Skill** plus a **Tool** that turn "make a 4th‑grade
+fractions quiz I can print" into a **real, downloadable `.pdf`** — no new
+containers, no `pip`.
 
-- `SKILL.md`   – the skill body. Paste this into Open WebUI's skill editor.
-- `make_pdf.py`– the dependency‑free PDF writer (also usable standalone). The
-  same code is embedded in `SKILL.md`, so the model can run it inside the
-  in‑browser Code Interpreter.
+- `SKILL.md` – the skill body. Paste into Open WebUI's skill editor.
+- `tool.py` – the tool source. Paste into Open WebUI's **Tools** editor as the
+  id `homework_pdf`. It contains the dependency‑free PDF writer and the
+  `make_worksheet_pdf` function the model calls.
 
 ## How it works
-- Open WebUI 0.13.x has two built‑in features that combine here:
-  1. **Skills** – a named, access‑controlled bundle of instructions (+ files)
-     that is **injected into the model's context** when selected in a chat.
-  2. **Code Interpreter** – lets the model run Python in the browser (Pyodide)
-     and **write files to `/mnt/uploads/`** that the user downloads.
-- The skill teaches the model to build the worksheet and call `make_pdf(...)`
-  (base‑14 fonts only, so any printer/reader renders it) to save a `.pdf` she
-  can download and print. An HTML fallback is included in case the model
-  fumbles the PDF code.
+Two Open WebUI features combine:
+
+1. **Skill** – instructions injected into the model's context when the skill is
+   selected in a chat. It tells the model to compose a worksheet and call the
+   tool.
+2. **Tool** – Python that runs **server‑side, inside the open‑webui container**.
+   `make_worksheet_pdf` builds the PDF with a pure‑stdlib writer (base‑14 fonts,
+   so any printer renders it), registers it as a real file record, and attaches
+   it to the assistant message.
+
+The model never writes PDF‑generation code. It passes one string; the tool does
+the rest. That removes the two failure modes that made the old approach
+unreliable:
+
+- **No browser dependency.** The previous version ran the PDF code in the
+  browser (Pyodide) over a websocket. If the tab reloaded or the phone
+  backgrounded the page mid‑run, the file was written into browser memory and
+  never reached the user — while the model still reported success.
+- **No code to get wrong.** The model used to emit ~5,000 characters of Python
+  on every run. One stray escape and it died with a `SyntaxError`.
 
 ## Setup (one time, ~5 min)
-1. **Create the skill.** In Open WebUI → **Skills** → **Create**:
+1. **Create the tool.** Admin Panel → **Tools** → **Create New Tool**:
+   - Id: `homework_pdf`
+   - Name: `Homework PDF`
+   - Content: paste the full `tool.py`.
+   - Save.
+2. **Create the skill.** **Skills** → **Create**:
    - Name: `Homework PDF Generator`
    - Description: `Turn a topic + grade into a printable PDF quiz, flashcards, or test.`
    - Content: paste the full `SKILL.md`.
    - Save.
-2. **Grant it to your wife.** On the skill, set access to her account (or a
-   shared group). By default only the creator can use a skill.
-3. **Make sure Code Interpreter is on for her.** It's on by default
-   (`ENABLE_CODE_INTERPRETER=true`). To be safe: her profile → **Settings →
-   Features → Code Interpreter = on**. Admin can force the default in
-   **Admin Panel → Settings**.
-4. **Use it.** She opens a chat with `gemma4-12b-mlx`, selects the
-   `Homework PDF Generator` skill, and types e.g.
-   `Make a 3rd grade fractions quiz, 10 questions.` A file appears; she clicks
-   it to download and prints.
+3. **Grant both to your wife.** By default only the creator can use a skill or
+   tool; set access to her account (or a shared group) on each.
+4. **Use it.** She opens a chat with `gemma4-12b-mlx`, selects **both** the
+   `Homework PDF Generator` skill and the `Homework PDF` tool, and types e.g.
+   `Make a 3rd grade fractions quiz, 10 questions.` The PDF is attached to the
+   reply; she taps it to open and print.
 
 ## Required Open WebUI model settings
 
@@ -42,13 +55,12 @@ Two settings decide whether this skill works at all. Both live in the
 Open WebUI DB, not in this repo, so check them after a restore or a rebuild:
 
 1. **Admin Panel → Settings → Model Params → Function Calling** must *not*
-   be `legacy`. With `legacy`, `use_builtin_tools` is false, which disables
-   the builtin tool set — including the code interpreter as a real tool —
-   and forces the fragile "emit `<code_interpreter>` XML tags" path.
-   Leave it unset (the default) or set it to native.
+   be `legacy`. With `legacy`, `use_builtin_tools` is false, which disables the
+   builtin tool set and forces the fragile "emit XML tags" path. Leave it unset
+   (the default) or set it to native.
 
-   If it is stuck on `legacy`, the value is the `models.default_params`
-   row in `webui.db`:
+   If it is stuck on `legacy`, the value is the `models.default_params` row in
+   `webui.db`:
 
    ```sh
    docker exec open-webui python3 -c "
@@ -58,21 +70,19 @@ Open WebUI DB, not in this repo, so check them after a restore or a rebuild:
 
    It should print `{}`, not `{"function_calling":"legacy"}`.
 
-2. **Select the skill in the chat** (or mention it). A selected skill is
+2. **Select the skill *and* the tool in the chat.** A selected skill is
    inlined into the system prompt; an unselected one is only listed in a
-   manifest and the model has to call `view_skill` to read it. Inlining
-   matters here: `gemma4-12b-mlx` copies the embedded `make_pdf` source
-   cleanly when it arrives in the system prompt, but re-escapes the quotes
-   when it copies it back out of a `view_skill` tool result, which produces
-   a `SyntaxError`. If the PDF code fails with `unexpected character after
-   line continuation character`, that is what happened — re-select the
-   skill and retry.
+   manifest and the model has to call `view_skill` to read it. A tool that is
+   not selected is simply not offered to the model, and it will improvise.
 
 ## Notes / tradeoffs
-- **Why a PDF and not just text?** LLMs emit text; a PDF is a byte‑exact binary,
-  so we generate it with code. The default Pyodide engine can't `pip install`,
-  so we use a pure‑stdlib writer (verified) instead of reportlab/fpdf.
-- **Want fancier layout (tables, images, exact columns)?** Switch the engine to
-  Jupyter (`CODE_INTERPRETER_ENGINE=jupyter` + a Jupyter server container) where
-  `pip install fpdf2` works. Heavier; only if the simple writer isn't enough.
+- **Why a tool instead of the code interpreter?** The other engine, Jupyter,
+  runs server‑side too, but it only returns `stdout`/`stderr`/`result` and only
+  auto‑attaches `image/png` output. A PDF written inside a Jupyter kernel is
+  stranded in the kernel's filesystem and never reaches the user. The custom
+  tool is the only path that is both server‑side *and* delivers a real file.
+- **Why a PDF and not just text?** A PDF is byte‑exact and prints reliably;
+  chat text does not.
+- **Fancy layout (tables, images, columns)?** Extend `tool.py` — it is plain
+  Python running in the container, so `pip` works there if ever needed.
 - **Access:** keep it on the home LAN; the account is not for public exposure.
