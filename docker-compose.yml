@@ -2,8 +2,8 @@
 name: multillm
 
 services:
-  # One-shot job: renders llm-router/config.yaml from the BACKEND_* vars in
-  # .env (see scripts/render-config.sh) before the router starts.
+  # One-shot job: renders llm-router/config/config.yaml from the BACKEND_*
+  # vars in .env (see scripts/render-config.sh) before the router starts.
   llmrouter-init:
     image: alpine:3.20
     container_name: llmrouter-init

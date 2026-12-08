@@ -72,7 +72,7 @@ docker compose up -d
 ```
 
 On start, a one-shot `llmrouter-init` container renders
-`llm-router/config.yaml` from the `BACKEND_*` variables in `.env`, then the
+`llm-router/config/config.yaml` from the `BACKEND_*` variables in `.env`, then the
 router comes up. Open WebUI is pre-wired to talk to the router
 (`http://llmrouter:4000/v1`) using `ROUTER_API_KEY` from the same file.
 After the first admin sign-up, the models served by whichever backends are
@@ -89,7 +89,7 @@ gitignored — change `.env`, not `.env.example`).
 | --------------------- | ------- | ---------------------------------------------------------- |
 | `LLMROUTER_HOST_PORT` | `9001`  | Host port for LiteLLM (container always uses 4000)         |
 | `OPENWEBUI_HOST_PORT` | `3000`  | Host port for Open WebUI (container always uses 8080)      |
-| `LITELLM_MASTER_KEY`  | —       | LiteLLM proxy master key (required)                        |
+| `LITELLM_MASTER_KEY`  | —       | LiteLLM proxy master key (required)                       |
 | `ROUTER_API_KEY`      | —       | Key Open WebUI uses against LiteLLM; must equal `LITELLM_MASTER_KEY` |
 | `WEBUI_AUTH`          | `true`  | `false` disables user accounts (single-user mode)          |
 
@@ -215,7 +215,7 @@ set -a; . ./.env; set +a
 sh scripts/render-config.sh
 ```
 
-`llm-router/config.yaml` is generated and gitignored. The LiteLLM web UI
+`llm-router/config/config.yaml` is generated and gitignored. The LiteLLM web UI
 can still edit it at runtime, but `.env` is the source of truth — the file
 is re-rendered on every `docker compose up`, overwriting runtime edits.
 
@@ -250,7 +250,8 @@ is re-rendered on every `docker compose up`, overwriting runtime edits.
 - Apple Silicon: Metal/NPU acceleration works only when mlx-vlm runs natively
   on the host, not inside a Docker container.
 - State: Open WebUI data lives in the `open-webui-data` named volume;
-  LiteLLM config is bind-mounted from `./llm-router/config.yaml` (generated).
+  LiteLLM config is bind-mounted from `./llm-router/config/config.yaml`
+    (generated).
 - To stop: `docker compose down` (add `-v` only if you want to erase
   Open WebUI data).
 

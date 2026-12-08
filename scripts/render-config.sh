@@ -1,12 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Render llm-router/config.yaml from BACKEND_* environment variables in .env.
+# Render llm-router/config/config.yaml from BACKEND_* environment
+# variables in .env (the path docker-compose.yml bind-mounts into the router).
 # Usage: sh scripts/render-config.sh
 
 set -e
 
 ENV_FILE="${ENV_FILE:-.env}"
-OUT="${CONFIG_OUT:-llm-router/config.yaml}"
+OUT="${CONFIG_OUT:-llm-router/config/config.yaml}"
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "Error: $ENV_FILE not found. Copy .env.example to $ENV_FILE and configure." >&2
