@@ -6,3 +6,6 @@ llm-router/config/
 .claude/
 .aider*
 opencode.jsonc
+__pycache__/
+*.py[cod]
+tmp/
