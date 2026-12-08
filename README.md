@@ -89,8 +89,15 @@ gitignored — change `.env`, not `.env.example`).
 | --------------------- | ------- | ---------------------------------------------------------- |
 | `LLMROUTER_HOST_PORT` | `9001`  | Host port for LiteLLM (container always uses 4000)         |
 | `OPENWEBUI_HOST_PORT` | `3000`  | Host port for Open WebUI (container always uses 8080)      |
-| `ROUTER_API_KEY`      | —       | Key Open WebUI uses against LiteLLM (required)             |
+| `LITELLM_MASTER_KEY`  | —       | LiteLLM proxy master key (required)                        |
+| `ROUTER_API_KEY`      | —       | Key Open WebUI uses against LiteLLM; must equal `LITELLM_MASTER_KEY` |
 | `WEBUI_AUTH`          | `true`  | `false` disables user accounts (single-user mode)          |
+
+LiteLLM 1.110 and later refuse to start when the master key is empty, so
+`LITELLM_MASTER_KEY` must be set in `.env` before `docker compose up`.
+`ROUTER_API_KEY` is the same key seen from the client side — Open WebUI
+authenticates to the proxy with it. Generate both with
+`openssl rand -hex 32`.
 
 The LiteLLM host port defaults to **9001** because MTPLX and oMLX both
 serve on host port 8000 by default, which is also LiteLLM's in-container
