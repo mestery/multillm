@@ -59,7 +59,11 @@ services:
       WEBUI_AUTH: "${WEBUI_AUTH:-true}"
       ENABLE_OLLAMA_API: "false"
     volumes:
-      - open-webui-data:/app/data
+      # The app reads DATA_DIR, which defaults to /app/backend/data (see
+      # open_webui/constants.py). Mounting the volume anywhere else — e.g.
+      # /app/data — silently leaves the DB, uploads and users in the container's
+      # writable layer, where `docker compose up --force-recreate` destroys them.
+      - open-webui-data:/app/backend/data
     depends_on:
       - llmrouter
 
